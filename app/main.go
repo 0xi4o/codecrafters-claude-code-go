@@ -30,6 +30,28 @@ func main() {
 	}
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
+	tools := []openai.ChatCompletionToolUnionParam{
+		{
+			OfFunction: &openai.ChatCompletionFunctionToolParam{
+				Type: "function",
+				Function: openai.FunctionDefinitionParam{
+					Name: "Read",
+					Parameters: openai.FunctionParameters{
+						"properties": map[string]any{
+							"file_path": map[string]string{
+								"type":        "string",
+								"description": "Path to the file to read",
+							},
+						},
+						"required": []string{"file_path"},
+						"type":     "object",
+					},
+					Description: openai.String("Read and return the contents of a file"),
+					Strict:      openai.Bool(true),
+				},
+			},
+		},
+	}
 	resp, err := client.Chat.Completions.New(context.Background(),
 		openai.ChatCompletionNewParams{
 			Model: "anthropic/claude-haiku-4.5",
@@ -42,6 +64,7 @@ func main() {
 					},
 				},
 			},
+			Tools: tools,
 		},
 	)
 	if err != nil {
