@@ -78,6 +78,30 @@ func main() {
 				},
 			},
 		},
+		{
+			OfFunction: &openai.ChatCompletionFunctionToolParam{
+				Type: "function",
+				Function: openai.FunctionDefinitionParam{
+					Name: "Write",
+					Parameters: openai.FunctionParameters{
+						"properties": map[string]any{
+							"content": map[string]string{
+								"type":        "string",
+								"description": "Content of the file to write",
+							},
+							"file_path": map[string]string{
+								"type":        "string",
+								"description": "Path to the file to write",
+							},
+						},
+						"required": []string{"content", "file_path"},
+						"type":     "object",
+					},
+					Description: openai.String("Write the contents to a file"),
+					Strict:      openai.Bool(true),
+				},
+			},
+		},
 	}
 	for {
 		resp, err := client.Chat.Completions.New(context.Background(),
@@ -117,6 +141,8 @@ func runTool(toolCall openai.ChatCompletionMessageToolCallUnion) (string, error)
 	switch toolCall.Function.Name {
 	case "Read":
 		return runReadTool(toolCall)
+	case "Write":
+		return runWriteTool(toolCall.Function.Arguments)
 	default:
 		panic(fmt.Errorf("unsupported tool call"))
 	}
@@ -133,4 +159,17 @@ func runReadTool(toolCall openai.ChatCompletionMessageToolCallUnion) (string, er
 		return "", fmt.Errorf("unable to read file: %w", err)
 	}
 	return string(content), nil
+}
+
+func runWriteTool(args string) (string, error) {
+	var writeToolFunctionArgs WriteToolFunctionArgs
+	content, filePath, err := writeToolFunctionArgs.ParseFunctionArgs(args)
+	if err != nil {
+		return "", fmt.Errorf("unable to parse args: %w", err)
+	}
+	err = os.WriteFile(filePath, []byte(content), 0666)
+	if err != nil {
+		return "", fmt.Errorf("unable to write file: %w", err)
+	}
+	return content, nil
 }
