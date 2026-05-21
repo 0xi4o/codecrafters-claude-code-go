@@ -129,6 +129,26 @@ func main() {
 				},
 			},
 		},
+		{
+			OfFunction: &openai.ChatCompletionFunctionToolParam{
+				Type: "function",
+				Function: openai.FunctionDefinitionParam{
+					Name: "Bash",
+					Parameters: openai.FunctionParameters{
+						"properties": map[string]any{
+							"command": map[string]string{
+								"type":        "string",
+								"description": "Command to execute",
+							},
+						},
+						"required": []string{"command"},
+						"type":     "object",
+					},
+					Description: openai.String("Execute a shell command"),
+					Strict:      openai.Bool(true),
+				},
+			},
+		},
 	}
 	for {
 		resp, err := client.Chat.Completions.New(context.Background(),
