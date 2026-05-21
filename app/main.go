@@ -6,10 +6,24 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 )
+
+type BashToolFunctionArgs struct {
+	Command string `json:"command"`
+}
+
+func (a *BashToolFunctionArgs) ParseFunctionArgs(s string) (string, error) {
+	err := json.Unmarshal([]byte(s), &a)
+	if err != nil {
+		return "", err
+	}
+	return a.Command, nil
+}
 
 type ReadToolFunctionArgs struct {
 	FilePath string `json:"file_path"`
@@ -152,6 +166,8 @@ func main() {
 
 func runTool(toolCall openai.ChatCompletionMessageToolCallUnion) (string, error) {
 	switch toolCall.Function.Name {
+	case "Bash":
+		return runBashTool(toolCall.Function.Arguments)
 	case "Read":
 		return runReadTool(toolCall)
 	case "Write":
@@ -185,4 +201,18 @@ func runWriteTool(args string) (string, error) {
 		return "", fmt.Errorf("unable to write file: %w", err)
 	}
 	return content, nil
+}
+
+func runBashTool(args string) (string, error) {
+	var bashToolFunctionArgs BashToolFunctionArgs
+	command, err := bashToolFunctionArgs.ParseFunctionArgs(args)
+	if err != nil {
+		return "", fmt.Errorf("unable to parse args: %w", err)
+	}
+	parts := strings.Split(command, " ")
+	stdOut, err := exec.Command(parts[0], parts[1:]...).Output()
+	if err != nil {
+		return "", fmt.Errorf("unable to run command: %w", err)
+	}
+	return string(stdOut), nil
 }
