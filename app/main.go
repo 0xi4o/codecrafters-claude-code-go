@@ -23,6 +23,19 @@ func (a *ReadToolFunctionArgs) ParseFunctionArgs(s string) (string, error) {
 	return a.FilePath, nil
 }
 
+type WriteToolFunctionArgs struct {
+	Content  string `json:"content"`
+	FilePath string `json:"file_path"`
+}
+
+func (a *WriteToolFunctionArgs) ParseFunctionArgs(s string) (string, string, error) {
+	err := json.Unmarshal([]byte(s), &a)
+	if err != nil {
+		return "", "", err
+	}
+	return a.Content, a.FilePath, nil
+}
+
 func main() {
 	var prompt string
 	flag.StringVar(&prompt, "p", "", "Prompt to send to LLM")
