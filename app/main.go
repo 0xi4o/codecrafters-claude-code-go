@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -9,6 +10,18 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 )
+
+type ReadToolFunctionArgs struct {
+	FilePath string `json:"file_path"`
+}
+
+func (a *ReadToolFunctionArgs) ParseFunctionArgs(s string) (string, error) {
+	err := json.Unmarshal([]byte(s), &a)
+	if err != nil {
+		return "", err
+	}
+	return a.FilePath, nil
+}
 
 func main() {
 	var prompt string
@@ -30,6 +43,15 @@ func main() {
 	}
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
+	messages := []openai.ChatCompletionMessageParamUnion{
+		{
+			OfUser: &openai.ChatCompletionUserMessageParam{
+				Content: openai.ChatCompletionUserMessageParamContentUnion{
+					OfString: openai.String(prompt),
+				},
+			},
+		},
+	}
 	tools := []openai.ChatCompletionToolUnionParam{
 		{
 			OfFunction: &openai.ChatCompletionFunctionToolParam{
@@ -54,17 +76,9 @@ func main() {
 	}
 	resp, err := client.Chat.Completions.New(context.Background(),
 		openai.ChatCompletionNewParams{
-			Model: "anthropic/claude-haiku-4.5",
-			Messages: []openai.ChatCompletionMessageParamUnion{
-				{
-					OfUser: &openai.ChatCompletionUserMessageParam{
-						Content: openai.ChatCompletionUserMessageParamContentUnion{
-							OfString: openai.String(prompt),
-						},
-					},
-				},
-			},
-			Tools: tools,
+			Model:    "anthropic/claude-haiku-4.5",
+			Messages: messages,
+			Tools:    tools,
 		},
 	)
 	if err != nil {
@@ -75,9 +89,38 @@ func main() {
 		panic("No choices in response")
 	}
 
-	// You can use print statements as follows for debugging, they'll be visible when running tests.
-	fmt.Fprintln(os.Stderr, "Logs from your program will appear here!")
+	latestMessage := resp.Choices[0].Message
 
-	// TODO: Uncomment the line below to pass the first stage
-	fmt.Print(resp.Choices[0].Message.Content)
+	if len(latestMessage.ToolCalls) == 0 {
+		fmt.Print(latestMessage.Content)
+		return
+	}
+
+	result, err := runTool(latestMessage.ToolCalls[0])
+	if err != nil {
+		panic(err.Error())
+	}
+	fmt.Print(result)
+}
+
+func runTool(toolCall openai.ChatCompletionMessageToolCallUnion) (string, error) {
+	switch toolCall.Function.Name {
+	case "Read":
+		return runReadTool(toolCall)
+	default:
+		panic(fmt.Errorf("unsupported tool call"))
+	}
+}
+
+func runReadTool(toolCall openai.ChatCompletionMessageToolCallUnion) (string, error) {
+	var readToolFunctionArgs ReadToolFunctionArgs
+	filePath, err := readToolFunctionArgs.ParseFunctionArgs(toolCall.Function.Arguments)
+	if err != nil {
+		return "", fmt.Errorf("unable to parse args: %w", err)
+	}
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return "", fmt.Errorf("unable to read file: %w", err)
+	}
+	return string(content), nil
 }
