@@ -33,13 +33,18 @@ func main() {
 	}
 
 	apiKey := os.Getenv("OPENROUTER_API_KEY")
+	if apiKey == "" {
+		panic("Env variable OPENROUTER_API_KEY not found")
+	}
+
 	baseUrl := os.Getenv("OPENROUTER_BASE_URL")
 	if baseUrl == "" {
 		baseUrl = "https://openrouter.ai/api/v1"
 	}
 
-	if apiKey == "" {
-		panic("Env variable OPENROUTER_API_KEY not found")
+	model := os.Getenv("OPENROUTER_MODEL")
+	if model == "" {
+		model = "anthropic/claude-haiku-4.5"
 	}
 
 	client := openai.NewClient(option.WithAPIKey(apiKey), option.WithBaseURL(baseUrl))
@@ -74,33 +79,38 @@ func main() {
 			},
 		},
 	}
-	resp, err := client.Chat.Completions.New(context.Background(),
-		openai.ChatCompletionNewParams{
-			Model:    "anthropic/claude-haiku-4.5",
-			Messages: messages,
-			Tools:    tools,
-		},
-	)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-	if len(resp.Choices) == 0 {
-		panic("No choices in response")
-	}
+	for {
+		resp, err := client.Chat.Completions.New(context.Background(),
+			openai.ChatCompletionNewParams{
+				Model:    model,
+				Messages: messages,
+				Tools:    tools,
+			},
+		)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		if len(resp.Choices) == 0 {
+			panic("No choices in response")
+		}
 
-	latestMessage := resp.Choices[0].Message
+		latestMessage := resp.Choices[0].Message
+		messages = append(messages, latestMessage.ToParam())
 
-	if len(latestMessage.ToolCalls) == 0 {
-		fmt.Print(latestMessage.Content)
-		return
-	}
+		if len(latestMessage.ToolCalls) == 0 {
+			fmt.Print(latestMessage.Content)
+			return
+		}
 
-	result, err := runTool(latestMessage.ToolCalls[0])
-	if err != nil {
-		panic(err.Error())
+		for _, toolCall := range latestMessage.ToolCalls {
+			result, err := runTool(toolCall)
+			if err != nil {
+				panic(err.Error())
+			}
+			messages = append(messages, openai.ToolMessage(result, toolCall.ID))
+		}
 	}
-	fmt.Print(result)
 }
 
 func runTool(toolCall openai.ChatCompletionMessageToolCallUnion) (string, error) {
